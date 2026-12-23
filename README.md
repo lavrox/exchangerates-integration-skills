@@ -2,7 +2,7 @@
 
 An agent skill that teaches AI coding tools (Claude Code, Cursor, Codex and others) to call the [exchangerates.dev](https://exchangerates.dev) API correctly: sign-in, the main calls, errors, limits and the mistakes people make.
 
-exchangerates.dev is a REST API for exchange rates between fiat currencies and for crypto prices, with a free plan (1,000 requests a day). Built and run by [Lavrox](https://lavrox.com).
+exchangerates.dev is a REST API for exchange rates between fiat currencies and for crypto prices, with a free plan. Built and run by [Lavrox](https://lavrox.com).
 
 ## Install
 

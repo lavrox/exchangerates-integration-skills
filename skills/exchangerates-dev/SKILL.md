@@ -9,11 +9,11 @@ exchangerates.dev is a REST API for exchange rates between fiat currencies and f
 
 Base URL: `https://api.exchangerates.dev` (HTTPS only)
 
-Never invent a rate or quote one from memory. Call the API, and report the `as_of` value that comes back with the number.
+Never invent a rate or quote one from memory. Call the API, and report the date that comes back with the number (`as_of`, or the date key on a time series). If a historical call lists a currency in `fallback_dates`, that currency's rate is from the earlier date shown there, not from the date you asked for; report that earlier date.
 
 ## Sign in
 
-Send the key in the `X-API-Key` header. A free key is at https://exchangerates.dev/free-plan (1,000 requests a day, commercial use permitted).
+Send the key in the `X-API-Key` header. A free key is at https://exchangerates.dev/free-plan (commercial use permitted).
 
 ```bash
 curl -s "https://api.exchangerates.dev/v1/rates/USD/EUR" -H "X-API-Key: $EXCHANGERATES_API_KEY"
@@ -25,7 +25,7 @@ curl -s "https://api.exchangerates.dev/v1/rates/USD/EUR" -H "X-API-Key: $EXCHANG
 
 ## Response shape
 
-Success: `{"success": true, "data": { ... }}`. Failure: `{"success": false, "error": {"code": "...", "message": "..."}}`. Check the HTTP status, then `error.code` (the message wording can change). Every rate has an `as_of` timestamp.
+Success: `{"success": true, "data": { ... }}`. Failure: `{"success": false, "error": {"code": "...", "message": "..."}}`. Check the HTTP status, then `error.code` (the message wording can change). Most responses carry an `as_of` timestamp; a time series is keyed by date instead. **Bulk calls return HTTP 200 and `success: true` even when some items fail, so check each item's own `success` and `error.code`.**
 
 ## Calls you will use most
 
@@ -37,10 +37,10 @@ Currency codes are three letters in capitals (`USD`, `EUR`). Dates are `YYYY-MM-
 | Many rates from one base | `GET /v1/rates/latest/{base}?symbols=EUR,GBP` (omit `symbols` for all) |
 | A rate on a past date | `GET /v1/rates/historical/{base}/{date}?symbols=EUR` |
 | A range of days | `GET /v1/rates/timeseries/{base}?symbols=EUR&start_date=...&end_date=...` (**`symbols` is required**, 1 to 10 codes, at most 366 days) |
-| Change between two dates | `GET /v1/rates/fluctuation?base=USD&symbols=EUR&start_date=...&end_date=...` |
+| Change between two dates | `GET /v1/rates/fluctuation?base=USD&symbols=EUR&start_date=...&end_date=...` (`symbols` required, 1 to 10 codes, at most 366 days) |
 | Convert an amount | `GET /v1/convert/{from}/{to}/{amount}` (optional `?date=`) |
 | Many conversions at once | `POST /v1/convert/bulk` with `{"date": "...", "conversions": [{"from": "EUR", "to": "USD", "amount": 100}]}` (1 to 100 items; each item succeeds or fails alone) |
-| Live rates (5 seconds behind the market) | `GET /v1/rates/live/{base}?symbols=EUR` |
+| Live rates (normally 5 seconds behind the market; check the `freshness` field) | `GET /v1/rates/live/{base}?symbols=EUR` |
 | List supported codes | `GET /v1/rates/assets` and `GET /v1/crypto/assets` |
 
 Crypto has the same set under `/v1/crypto/...`: `latest/{quote}`, `rates/{asset}/{quote}`, `historical/{asset}/{quote}/{date}`, `timeseries/{asset}/{quote}`, `fluctuation`, `convert/{asset}/{quote}/{amount}`, `convert/bulk`, `live/{quote}`.
@@ -54,7 +54,7 @@ curl -s "https://api.exchangerates.dev/v1/rates/latest/USD?symbols=EUR,GBP" -H "
 # 100 USD in EUR
 curl -s "https://api.exchangerates.dev/v1/convert/USD/EUR/100" -H "X-API-Key: $EXCHANGERATES_API_KEY"
 
-# USD to EUR over a month (symbols is required)
+# USD to EUR over 20 days (symbols is required)
 curl -s "https://api.exchangerates.dev/v1/rates/timeseries/USD?symbols=EUR&start_date=2026-11-01&end_date=2026-11-20" -H "X-API-Key: $EXCHANGERATES_API_KEY"
 
 # Several conversions in one call
@@ -69,7 +69,8 @@ curl -s "https://api.exchangerates.dev/v1/crypto/rates/BTC/USD" -H "X-API-Key: $
 
 - **Daily versus live.** `latest` and `rates/{base}/{quote}` are daily reference values. `live` is a separate call, delayed by 5 seconds, and only some codes have it (otherwise `404 live_rate_not_supported`: use `latest`).
 - **Retired currencies** (for example `DEM`, `FRF`) have history only. `latest` for them returns `404 rate_unavailable`.
-- **Missing history** for a date returns `404 historical_data_unavailable`. A historical call with several `symbols` fails as a whole if one of them has no data that day.
+- **Weekends and holidays.** A historical call for a day with no rate returns 200 with the most recent earlier rate and lists that earlier date in `fallback_dates`. A time series simply leaves such days out.
+- **No data at all** for a date (for example before a currency's history starts) returns `404 historical_data_unavailable`. A historical call with several `symbols` fails as a whole if one of them has no data that day.
 - **Precious metals are not supported.** `XAU` and `XAG` return `400 invalid_asset`.
 - **Do not guess a code.** An unsupported code gives `400 invalid_asset`; list the codes first if unsure.
 
@@ -79,6 +80,6 @@ Common codes: `missing_api_key` and `invalid_api_key` (401), `invalid_request`, 
 
 - Every successful call counts as one request, however much data it returns. A time series is one request. A bulk call counts one per item that succeeds. **A call that returns an error never counts.**
 - The daily quota depends on the plan and resets at 00:00 UTC. Every key also has a burst limit of 1,000 requests a minute. Both return `429 rate_limit_exceeded`; the message says which. After a burst 429, wait about a minute. After a daily 429, wait for the next UTC day or upgrade.
-- On a 5xx or `live_feed_unavailable`, retry with a short, growing wait. On any 4xx other than 429, fix the request; do not retry it unchanged.
+- On a 5xx or `live_feed_unavailable`, retry a few times with a short, growing wait, then stop and report the failure. A 503 can come back as an HTML page rather than JSON, so do not assume the body parses. On any 4xx other than 429, fix the request; do not retry it unchanged.
 
 More detail: [references/endpoints.md](references/endpoints.md) and [references/errors-and-limits.md](references/errors-and-limits.md). Full documentation: https://exchangerates.dev/docs/ and https://exchangerates.dev/llms-full.txt. Plans and prices change; read https://exchangerates.dev/pricing.txt instead of quoting numbers from this file.

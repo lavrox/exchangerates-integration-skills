@@ -54,6 +54,173 @@ Where the status says "observed", we have seen the API return it in our testing.
 | `service_unavailable` | 503 (per the contract, not yet observed) | A required service is temporarily unavailable. | No |
 | `live_feed_unavailable` | 503 (observed) | The live feed is temporarily unavailable. | No |
 
+Some codes appear only on some endpoints. Each endpoint page lists the errors it can return.
+
+### Examples
+
+A currency code that is not supported:
+
+```http title="Request"
+GET /v1/rates/USD/ZZZ
+```
+
+```json title="Response, HTTP 400"
+{
+  "success": false,
+  "error": {
+    "code": "invalid_asset",
+    "message": "The requested currency asset ZZZ is not supported."
+  }
+}
+```
+
+A date in the future:
+
+```http title="Request"
+GET /v1/rates/historical/USD/2030-01-15?symbols=EUR
+```
+
+```json title="Response, HTTP 400"
+{
+  "success": false,
+  "error": {
+    "code": "invalid_date",
+    "message": "Date must not be in the future."
+  }
+}
+```
+
+A time series range of more than 366 days:
+
+```http title="Request"
+GET /v1/rates/timeseries/USD?start_date=2025-11-23&end_date=2026-11-24&symbols=EUR
+```
+
+```json title="Response, HTTP 400"
+{
+  "success": false,
+  "error": {
+    "code": "date_range_too_large",
+    "message": "Date ranges may contain at most 366 calendar days."
+  }
+}
+```
+
+No stored value for the date:
+
+```http title="Request"
+GET /v1/rates/historical/USD/1990-01-02?symbols=EUR,GBP,JPY,AUD
+```
+
+```json title="Response, HTTP 404"
+{
+  "success": false,
+  "error": {
+    "code": "historical_data_unavailable",
+    "message": "Historical rates are not available for the requested date."
+  }
+}
+```
+
+When you list several `symbols` on a historical call and one of them has no data on that date, the whole request returns this 404. Remove that symbol or choose a later date.
+
+A format that is not supported:
+
+```http title="Request"
+GET /v1/rates/USD/EUR?format=yaml
+```
+
+```json title="Response, HTTP 415"
+{
+  "success": false,
+  "error": {
+    "code": "unsupported_format",
+    "message": "format must be json, xml, or csv."
+  }
+}
+```
+
+### Errors inside a bulk conversion
+
+A bulk conversion handles each item on its own. If one item fails, the request still returns HTTP 200 and the other items are converted. Each item has its own `success` flag. A failed item carries an `error` object with a `code` and a `message`, and it does not count as a request. A failed item can leave out `amount`. A failed crypto bulk item includes it only when the amount itself was valid. A currency bulk item leaves it out when it was missing or not a number.
+
+These are the codes a failed bulk item can have:
+
+| `code` | Meaning |
+| --- | --- |
+| `invalid_request` | Listed in the contract. Not seen on an item in our tests. |
+| `invalid_asset` | A currency code or crypto symbol in the item is missing or not supported. |
+| `invalid_amount` | The amount is missing, zero, negative, not a number, or has an exponent beyond 30. |
+| `rate_unavailable` | No rate is available for the item. |
+| `historical_data_unavailable` | No stored value exists for the date. |
+| `internal_error` | An unexpected error on our side. |
+| `service_unavailable` | A required service is temporarily unavailable. |
+| `rate_limit_exceeded` | A usage limit was exceeded, for example the burst limit was reached part-way through the call. |
+
+In this sample request the second item uses a currency code that does not exist. The request was `POST /v1/convert/bulk` with this body:
+
+```json title="Request body"
+{"conversions":[{"from":"USD","to":"EUR","amount":10},{"from":"USD","to":"ZZZ","amount":5},{"from":"GBP","to":"JPY","amount":1}]}
+```
+
+```json title="Response, HTTP 200"
+{
+  "success": true,
+  "data": {
+    "as_of": "2026-12-15T00:00:00Z",
+    "conversions": [
+      {
+        "success": true,
+        "from": "USD",
+        "to": "EUR",
+        "amount": 10,
+        "rate": 0.931700,
+        "result": 9.317000
+      },
+      {
+        "success": false,
+        "from": "USD",
+        "to": "ZZZ",
+        "amount": 5,
+        "error": {
+          "code": "invalid_asset",
+          "message": "The requested currency asset ZZZ is not supported."
+        }
+      },
+      {
+        "success": true,
+        "from": "GBP",
+        "to": "JPY",
+        "amount": 1,
+        "rate": 207.819250,
+        "result": 207.819250
+      }
+    ]
+  }
+}
+```
+
+Read `as_of` only when at least one item succeeded.
+
+A request with fewer than 1 or more than 100 items is rejected as a whole with HTTP 400 and the code `invalid_request`.
+
+### Server errors and HTTP 503
+
+A 5xx status means the problem is on our side, not in your request. Treat any 503 as temporary and retry it. Our own 503 responses are JSON errors in the envelope above. A 503 can also come back as a plain HTML page, for example when no server is ready. Do not parse a 503 body as JSON without checking first.
+
+### When to retry
+
+| Status | Retry? |
+| --- | --- |
+| 400 | No. Fix the request first. The same request fails again. |
+| 401 and 403 | No. Fix your key or your access first. |
+| 404 | No. The data does not exist for that request. Change the request. |
+| 415 | No. Use `json`, `xml` or `csv`. |
+| 429 | Yes, after waiting. See [Rate limits and requests](https://exchangerates.dev/docs/rate-limits/) for how long. |
+| 500 | Yes, a few times, with a growing wait. |
+| 503 | Yes, after waiting. Wait a few seconds and try again, and wait longer after each failed try. |
+
+Do not retry in a tight loop.
 
 ## Rate limits and requests
 
@@ -63,7 +230,7 @@ Source: https://exchangerates.dev/docs/rate-limits/
 
 Every successful call counts as one request, however much data it returns. Your plan's daily quota is a number of requests. Where you see the word "credit", one credit is one request. This page explains what counts, what never counts, and what happens when you reach a limit.
 
-Your account has two limits: a daily quota, which depends on your [plan](https://exchangerates.dev/pricing), and a burst limit, which is the same on every plan. This page gives no daily quota numbers.
+Your account has two limits: a daily quota, which depends on your [plan](https://exchangerates.dev/pricing), and a burst limit, which is the same on every plan. The daily quota numbers are on https://exchangerates.dev/pricing.txt.
 
 ### How requests are counted
 
@@ -138,6 +305,3 @@ The API does not send headers that report your remaining quota or a wait time. T
 - Use a bulk conversion for many conversions instead of many single calls.
 - Store a daily rate in your own system if you use it many times a day. A latest rate can change at any hour, so fetching it once an hour is enough.
 - On a 429, wait before you retry. Do not retry in a tight loop.
-
----
-

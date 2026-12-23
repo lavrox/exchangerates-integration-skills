@@ -1,6 +1,6 @@
 # Endpoints
 
-All 19 operations, from https://exchangerates.dev/openapi.yaml (23 Dec 2026). Every call also accepts `format` (`json`, `xml`, `csv`) and `decimal_places`. Parameters marked optional in the OpenAPI file are listed as such; **one is wrong**: on `/v1/rates/timeseries/{base}` the API requires `symbols` (the docs say so; the OpenAPI file says optional).
+All 19 operations, from https://exchangerates.dev/openapi.yaml (23 Dec 2026). Every call accepts `format` (`json`, `xml`, `csv`); rate and conversion calls also accept `decimal_places`. Parameters marked optional in the OpenAPI file are listed as such; **one is wrong**: on `/v1/rates/timeseries/{base}` the API requires `symbols` (the docs say so; the OpenAPI file says optional).
 
 | Call | What it does | Parameters |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ All 19 operations, from https://exchangerates.dev/openapi.yaml (23 Dec 2026). Ev
 | GET `/v1/rates/live/{base}` | Get live FX rates | `base`, `symbols` (optional) |
 | GET `/v1/rates/{base}/{quote}` | Get one currency pair | `base`, `quote` |
 | GET `/v1/rates/historical/{base}/{date}` | Get historical currency/reference rates | `date`, `base`, `symbols` (optional) |
-| GET `/v1/rates/timeseries/{base}` | Get a currency/reference time series | `base`, `symbols` (optional), `start_date`, `end_date` |
+| GET `/v1/rates/timeseries/{base}` | Get a currency/reference time series | `base`, `symbols` (required, 1 to 10), `start_date`, `end_date` |
 | GET `/v1/rates/fluctuation` | Compare currency/reference rates between two dates | `start_date`, `end_date`, `base`, `symbols` |
 | GET `/v1/convert/{from}/{to}/{amount}` | Convert a currency amount | `from`, `to`, `amount`, `date` (optional) |
 | GET `/v1/crypto/assets` | Get supported crypto-asset metadata |  |
