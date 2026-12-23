@@ -1,0 +1,30 @@
+name: validate
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check each SKILL.md has a name and a description
+        run: |
+          python3 - <<'PY'
+          import glob, re, sys
+          bad = 0
+          files = glob.glob('skills/*/SKILL.md')
+          if not files:
+              sys.exit('no skills found')
+          for f in files:
+              t = open(f).read()
+              m = re.match(r'---\n(.*?)\n---\n', t, re.S)
+              if not m or 'name:' not in m.group(1) or 'description:' not in m.group(1):
+                  print('bad frontmatter:', f); bad = 1
+          sys.exit(bad)
+          PY
+      - name: No keys or private paths in the repository
+        run: |
+          if grep -R -n -E '(api_key=[A-Za-z0-9]{16,}|X-API-Key: [A-Za-z0-9]{16,}|/home/|\.config/lavrox)' --exclude-dir=.git --exclude-dir=.github .; then echo "found something that looks like a key or a private path"; exit 1; fi
