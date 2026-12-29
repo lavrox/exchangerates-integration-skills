@@ -1,6 +1,6 @@
 # Endpoints
 
-All 19 operations, from https://exchangerates.dev/openapi.yaml (23 Dec 2026). Every call accepts `format` (`json`, `xml`, `csv`); rate and conversion calls also accept `decimal_places`. Parameters marked optional in the OpenAPI file are listed as such; **one is wrong**: on `/v1/rates/timeseries/{base}` the API requires `symbols` (the docs say so; the OpenAPI file says optional).
+All 19 operations, from https://exchangerates.dev/openapi.yaml (23 Dec 2026). Every call accepts `format` (`json`, `xml`, `csv`); rate and conversion calls also accept `decimal_places`. Parameters you can leave out are marked optional. `symbols` is required on `/v1/rates/timeseries/{base}`.
 
 | Call | What it does | Parameters |
 | --- | --- | --- |
