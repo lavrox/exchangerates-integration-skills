@@ -69,6 +69,7 @@ curl -s "https://api.exchangerates.dev/v1/crypto/rates/BTC/USD" -H "X-API-Key: $
 
 - **Daily versus live.** `latest` and `rates/{base}/{quote}` are daily reference values. `live` is a separate call, delayed by 5 seconds, and only some codes have it (otherwise `404 live_rate_not_supported`: use `latest`).
 - **Retired currencies** (for example `DEM`, `FRF`) have history only. `latest` for them returns `404 rate_unavailable`.
+- **Low-value base currencies.** Rates are rounded to 6 decimal places unless you ask for more, so VND, IRR or IDR as the base can come back with one or two significant digits. Add `decimal_places=12` when the base is a low-value currency or the rate will be stored.
 - **Weekends and holidays.** A historical call for a day with no rate returns 200 with the most recent earlier rate and lists that earlier date in `fallback_dates`. A time series simply leaves such days out.
 - **No data at all** for a date (for example before a currency's history starts) returns `404 historical_data_unavailable`. A historical call with several `symbols` fails as a whole if one of them has no data that day.
 - **Precious metals are not supported.** `XAU` and `XAG` return `400 invalid_asset`.
